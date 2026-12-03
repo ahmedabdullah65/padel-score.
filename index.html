@@ -39,6 +39,24 @@ select,input{width:100%;border:1px solid #ffffff35;border-radius:9px;padding:10p
 .new{width:100%;padding:11px;border:0;border-radius:10px;background:#00a95a;color:white;font-weight:800;margin-top:10px}
 .note{text-align:center;font-size:10px;opacity:.65;margin:10px 0 0}
 @media(max-width:360px){.games{font-size:40px}.point{padding:19px 5px}.card{padding:10px}}
+
+.history-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:10px 0}
+.stat{background:#0004;border-radius:10px;text-align:center;padding:10px 4px}
+.stat strong{display:block;font-size:21px;color:var(--gold)}
+.stat span{font-size:10px;opacity:.8}
+.history-list{display:grid;gap:8px}
+.match-item{background:#0003;border:1px solid #ffffff20;border-radius:11px;padding:10px}
+.match-head{display:flex;justify-content:space-between;gap:8px;font-size:10px;opacity:.75;margin-bottom:7px}
+.match-score{font-size:14px;font-weight:800;text-align:center}
+.match-winner{color:#52f0a1;font-weight:800;text-align:center;font-size:12px;margin-top:4px}
+.match-meta{font-size:10px;opacity:.75;text-align:center;margin-top:5px}
+.history-empty{text-align:center;font-size:12px;opacity:.7;padding:14px}
+.stats-table{display:grid;gap:5px;margin-top:10px}
+.stats-row{display:flex;justify-content:space-between;gap:8px;background:#ffffff12;border-radius:8px;padding:8px;font-size:11px}
+.stats-row b{white-space:nowrap}
+.history-actions{display:flex;justify-content:flex-end;margin:8px 0}
+.clear-history{border:1px solid #ffffff45;border-radius:8px;padding:7px 10px;background:#ffffff18;color:white;font-size:11px}
+
 </style>
 </head>
 <body>
@@ -70,6 +88,20 @@ select,input{width:100%;border:1px solid #ffffff35;border-radius:9px;padding:10p
  <div class="controls"><button class="ctrl undo" id="undo">↩️ تراجع</button><button class="ctrl reset" id="reset">🔄 مسح النتيجة</button></div>
  <div class="result" id="result"></div>
 </section>
+
+<section class="card" id="historyCard">
+ <h2 style="font-size:15px;margin:0 0 8px">📊 سجل المباريات والإحصائيات</h2>
+ <div class="history-stats">
+  <div class="stat"><strong id="totalMatches">0</strong><span>إجمالي المباريات</span></div>
+  <div class="stat"><strong id="totalWins">0</strong><span>مباريات مكتملة</span></div>
+  <div class="stat"><strong id="winRate">—</strong><span>نسبة الفوز للفريق الحالي</span></div>
+ </div>
+ <div id="teamStats" class="stats-table"></div>
+ <div class="history-actions"><button class="clear-history" id="clearHistory">مسح السجل</button></div>
+ <div id="historyList" class="history-list"><div class="history-empty">لا توجد مباريات محفوظة حتى الآن</div></div>
+ <p class="note">يُحفظ السجل على هذا الجهاز والمتصفح فقط. احرص على عدم مسح بيانات Safari حتى لا تفقد السجل.</p>
+</section>
+
 <p class="note">يمكن تغيير أسماء الفرق واللاعبين في أي وقت. الإعدادات الجديدة تطبق على الماتش بعد إعادة ضبطه.</p>
 </div>
 <script>
@@ -77,7 +109,54 @@ const $=id=>document.getElementById(id);
 const TARGET=()=>Number($('gamesTarget').value);
 const MODE=()=>$('deuceMode').value;
 let s;
-function fresh(){s={g1:0,g2:0,p1:0,p2:0,t1:0,t2:0,tb:false,log:[],history:[],over:false,winner:0,adv:0,advCycles:0,gp:false};}
+const HISTORY_KEY='padelScoreMatchesV1';
+let matches=[];
+try{matches=JSON.parse(localStorage.getItem(HISTORY_KEY)||'[]');if(!Array.isArray(matches))matches=[];}catch(e){matches=[];}
+function persistMatches(){try{localStorage.setItem(HISTORY_KEY,JSON.stringify(matches));}catch(e){console.warn('تعذر حفظ سجل المباريات',e);}}
+function playersFor(team){return (team===1?[$('p1').value,$('p2').value]:[$('p3').value,$('p4').value]).map(x=>x.trim()).filter(Boolean);}
+function teamLabel(team){const ps=playersFor(team);return teamName(team)+(ps.length?' — '+ps.join(' / '):'');}
+function saveFinishedMatch(){
+ if(s.saved)return;
+ const record={
+  id:Date.now()+'-'+Math.random().toString(36).slice(2,8),
+  date:new Date().toISOString(),
+  team1:teamName(1),team2:teamName(2),
+  players1:playersFor(1),players2:playersFor(2),
+  score1:s.g1,score2:s.g2,winner:s.winner,
+  sets:s.log.map(g=>({...g})),
+  target:TARGET(),mode:MODE()
+ };
+ matches.unshift(record);matches=matches.slice(0,200);s.saved=true;s.recordId=record.id;persistMatches();renderHistory();
+}
+function renderHistory(){
+ const total=matches.length,completed=matches.filter(m=>m.winner===1||m.winner===2).length;
+ $('totalMatches').textContent=total;$('totalWins').textContent=completed;
+ const current1=teamName(1),current2=teamName(2);
+ const currentPair1=playersFor(1).join('|'),currentPair2=playersFor(2).join('|');
+ const relevant=matches.filter(m=>(m.team1===current1&&(m.players1||[]).join('|')===currentPair1)||(m.team2===current1&&(m.players2||[]).join('|')===currentPair1));
+ const wins=relevant.filter(m=>(m.team1===current1&&(m.players1||[]).join('|')===currentPair1&&m.winner===1)||(m.team2===current1&&(m.players2||[]).join('|')===currentPair1&&m.winner===2)).length;
+ $('winRate').textContent=relevant.length?Math.round(wins/relevant.length*100)+'%':'—';
+ const teamMap={};
+ matches.forEach(m=>{
+  [[m.team1,m.players1||[],m.winner===1],[m.team2,m.players2||[],m.winner===2]].forEach(([name,ps,won])=>{
+   const key=name+(ps.length?' — '+ps.join(' / '):'');
+   if(!teamMap[key])teamMap[key]={w:0,l:0};
+   if(won)teamMap[key].w++;else teamMap[key].l++;
+  });
+ });
+ $('teamStats').innerHTML=Object.entries(teamMap).sort((a,b)=>(b[1].w-a[1].w)).slice(0,8).map(([name,v])=>
+  `<div class="stats-row"><span>${escapeHTML(name)}</span><b>فوز ${v.w} · خسارة ${v.l}</b></div>`
+ ).join('');
+ $('historyList').innerHTML=matches.length?matches.map(m=>{
+  const date=new Date(m.date).toLocaleString('ar-AE',{dateStyle:'medium',timeStyle:'short'});
+  const winner=m.winner===1?m.team1:m.team2;
+  const ps1=(m.players1||[]).join(' / '),ps2=(m.players2||[]).join(' / ');
+  const setSummary=(m.sets||[]).map((g,i)=>g.tb?`ش${i+1}: ${g.x}-${g.y}`:`ش${i+1}: ${g.w===1?escapeHTML(m.team1):escapeHTML(m.team2)}`).join(' · ');
+  return `<article class="match-item"><div class="match-head"><span>${escapeHTML(date)}</span><span>${m.target} أشواط</span></div><div class="match-score">${escapeHTML(m.team1)} ${m.score1} - ${m.score2} ${escapeHTML(m.team2)}</div><div class="match-winner">🏆 ${escapeHTML(winner)}</div><div class="match-meta">${escapeHTML(ps1)}${ps1&&ps2?' مقابل ':''}${escapeHTML(ps2)}</div><div class="match-meta">${setSummary}</div></article>`;
+ }).join(''):'<div class="history-empty">لا توجد مباريات محفوظة حتى الآن</div>';
+}
+function escapeHTML(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function fresh(){s={g1:0,g2:0,p1:0,p2:0,t1:0,t2:0,tb:false,log:[],history:[],over:false,winner:0,adv:0,advCycles:0,gp:false,saved:false,recordId:null};}
 function teamName(n){return $('team'+n).value.trim()||('الفريق '+(n===1?'الأول':'الثاني'))}
 function snapshot(){const x={...s,log:s.log.map(v=>({...v})),history:[]};s.history.push(x)}
 function updateRules(){
@@ -112,6 +191,7 @@ function render(){
  const st=status();$('status').textContent=st[0];$('status').className='status '+st[1];
  $('point1').disabled=$('point2').disabled=s.over;
  $('point1').style.opacity=$('point2').style.opacity=s.over?'.45':'1';
+ renderHistory();
 }
 function finishGame(w){
  s.log.push({w,tb:false});if(w===1)s.g1++;else s.g2++;
@@ -123,7 +203,7 @@ function finishTB(w){
  s.log.push({w,tb:true,x:s.t1,y:s.t2});if(w===1)s.g1++;else s.g2++;
  s.t1=s.t2=0;s.tb=false;checkEnd();
 }
-function checkEnd(){if(s.g1>=TARGET()){s.over=true;s.winner=1;}else if(s.g2>=TARGET()){s.over=true;s.winner=2;}if(s.over)showResult();}
+function checkEnd(){if(s.g1>=TARGET()){s.over=true;s.winner=1;}else if(s.g2>=TARGET()){s.over=true;s.winner=2;}if(s.over){showResult();saveFinishedMatch();}}
 function showResult(){
  const w=s.winner,players=w===1?[$('p1').value,$('p2').value]:[$('p3').value,$('p4').value];
  $('result').innerHTML=`<div>🏆 الفائز بالماتش</div><div class="winner">${teamName(w)}${players.filter(Boolean).length?' — '+players.filter(Boolean).join(' و '):''}</div><div>النتيجة: <b>${s.g1} - ${s.g2}</b></div><div class="details">${s.log.map((g,i)=>`الشوط ${i+1}: ${g.tb?`Tie-break ${g.x}-${g.y}`:teamName(g.w)+' فاز بالشوط'}`).join('<br>')}</div>`;
@@ -149,13 +229,14 @@ function addPoint(team){
  render();
 }
 function undo(){
- if(!s.history.length)return;const hist=s.history.pop();const keep=s.history;s=hist;s.history=keep;
+ if(!s.history.length)return;if(s.saved&&s.recordId){matches=matches.filter(m=>m.id!==s.recordId);persistMatches();}const hist=s.history.pop();const keep=s.history;s=hist;s.history=keep;
  $('result').classList.remove('show');render();
 }
 function reset(){fresh();$('result').classList.remove('show');render();}
 $('point1').addEventListener('click',()=>addPoint(1));$('point2').addEventListener('click',()=>addPoint(2));
 $('undo').addEventListener('click',undo);
 $('reset').addEventListener('click',()=>{if(confirm('متأكد أنك تريد مسح نتيجة الماتش؟'))reset()});
+$('clearHistory').addEventListener('click',()=>{if(confirm('هل تريد مسح سجل كل المباريات نهائياً من هذا الجهاز؟')){matches=[];persistMatches();renderHistory();}});
 $('newSame').addEventListener('click',()=>{if(confirm('بدء ماتش جديد بنفس الفرق والإعدادات؟'))reset()});
 ['team1','team2','p1','p2','p3','p4'].forEach(id=>$(id).addEventListener('input',render));
 ['gamesTarget','deuceMode'].forEach(id=>$(id).addEventListener('change',()=>{if(s.g1||s.g2||s.p1||s.p2||s.tb){if(!confirm('تغيير الإعدادات سيبدأ ماتشاً جديداً. هل تريد المتابعة؟')){render();return;}reset();}else render();}));
