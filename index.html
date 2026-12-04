@@ -143,7 +143,13 @@ function saveFinishedMatch(){
   sets:s.log.map(g=>({...g})),
   target:TARGET(),mode:MODE()
  };
- matches.unshift(record);matches=matches.slice(0,200);s.saved=true;s.recordId=record.id;persistMatches();renderHistory(persistCurrentState(););
+matches.unshift(record);
+matches=matches.slice(0,200);
+s.saved=true;
+s.recordId=record.id;
+persistMatches();
+renderHistory();
+persistCurrentState();
 }
 function renderHistory(){
  const total=matches.length,completed=matches.filter(m=>m.winner===1||m.winner===2).length;
