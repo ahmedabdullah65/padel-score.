@@ -110,9 +110,26 @@ const TARGET=()=>Number($('gamesTarget').value);
 const MODE=()=>$('deuceMode').value;
 let s;
 const HISTORY_KEY='padelScoreMatchesV1';
+const CURRENT_KEY='padelScoreCurrentMatchV1';
 let matches=[];
 try{matches=JSON.parse(localStorage.getItem(HISTORY_KEY)||'[]');if(!Array.isArray(matches))matches=[];}catch(e){matches=[];}
-function persistMatches(){try{localStorage.setItem(HISTORY_KEY,JSON.stringify(matches));}catch(e){console.warn('تعذر حفظ سجل المباريات',e);}}
+function persistMatches(){try{localStorage.setItem(HISTORY_KEY,JSON.stringify(matches));}catch(e){console.warn('تعذر حفظ سجل المباريات',e);}}function persistCurrentState(){
+ try{
+  const fields={};
+  ['team1','team2','p1','p2','p3','p4','gamesTarget','deuceMode'].forEach(id=>fields[id]=$(id).value);
+  localStorage.setItem(CURRENT_KEY,JSON.stringify({state:s,fields}));
+ }catch(e){console.warn('تعذر حفظ المباراة الحالية',e);}
+}
+function restoreCurrentState(){
+ try{
+  const saved=JSON.parse(localStorage.getItem(CURRENT_KEY)||'null');
+  if(!saved||!saved.state)return;
+  Object.entries(saved.fields||{}).forEach(([id,value])=>{if($(id)&&value!==undefined)$(id).value=value;});
+  const v=saved.state;
+  if(!v||typeof v!=='object'||!Array.isArray(v.log)||!Array.isArray(v.history))return;
+  s={...s,...v,log:v.log.map(x=>({...x})),history:v.history};
+ }catch(e){console.warn('تعذر استرجاع المباراة الحالية',e);}
+}
 function playersFor(team){return (team===1?[$('p1').value,$('p2').value]:[$('p3').value,$('p4').value]).map(x=>x.trim()).filter(Boolean);}
 function teamLabel(team){const ps=playersFor(team);return teamName(team)+(ps.length?' — '+ps.join(' / '):'');}
 function saveFinishedMatch(){
@@ -126,7 +143,7 @@ function saveFinishedMatch(){
   sets:s.log.map(g=>({...g})),
   target:TARGET(),mode:MODE()
  };
- matches.unshift(record);matches=matches.slice(0,200);s.saved=true;s.recordId=record.id;persistMatches();renderHistory();
+ matches.unshift(record);matches=matches.slice(0,200);s.saved=true;s.recordId=record.id;persistMatches();renderHistory(persistCurrentState(););
 }
 function renderHistory(){
  const total=matches.length,completed=matches.filter(m=>m.winner===1||m.winner===2).length;
@@ -240,7 +257,17 @@ $('clearHistory').addEventListener('click',()=>{if(confirm('هل تريد مسح
 $('newSame').addEventListener('click',()=>{if(confirm('بدء ماتش جديد بنفس الفرق والإعدادات؟'))reset()});
 ['team1','team2','p1','p2','p3','p4'].forEach(id=>$(id).addEventListener('input',render));
 ['gamesTarget','deuceMode'].forEach(id=>$(id).addEventListener('change',()=>{if(s.g1||s.g2||s.p1||s.p2||s.tb){if(!confirm('تغيير الإعدادات سيبدأ ماتشاً جديداً. هل تريد المتابعة؟')){render();return;}reset();}else render();}));
-fresh();render();
+fresh();
+restoreCurrentState();
+render();
+if(s.over)showResult();
+
+const params=new URLSearchParams(window.location.search);
+const shortcutTeam=Number(params.get('addPoint'));
+if(shortcutTeam===1||shortcutTeam===2){
+ window.history.replaceState(null,document.title,window.location.pathname+window.location.hash);
+ addPoint(shortcutTeam);
+}
 if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));}
 </script>
 </body></html>
